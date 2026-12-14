@@ -1517,6 +1517,34 @@ function renderExtraDetails(data, subjects, isCumulative) {
         header.appendChild(img);
     }
 
+    /* School motto and contact */
+    var address = document.getElementById("resultSchoolAddress");
+    var contact = [
+        has(extra.school_phone) ? "Tel: " + extra.school_phone : "",
+        has(extra.school_email) ? "Email: " + extra.school_email : ""
+    ].filter(Boolean).join("  \u2022  ");
+    if (address && contact) address.parentNode.insertBefore(el("p", "", contact), address.nextSibling);
+    if (address && has(extra.school_motto)) {
+        var motto = el("p", "", "Motto: " + extra.school_motto);
+        motto.style.fontStyle = "italic";
+        address.parentNode.insertBefore(motto, address.nextSibling);
+    }
+
+    /* Attendance strip */
+    var days = extra.attendance_detail;
+    var studentBox = document.querySelector("#resultArea .student-information");
+    if (studentBox && days && has(days.opened)) {
+        var strip = el("div", "");
+        strip.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;margin:6px 0 10px;padding:6px 10px;border:1px solid #bbb;border-radius:6px;font-size:13px;";
+        [["Days School Opened", days.opened], ["Days Present", days.present],
+         ["Days Absent", days.absent], ["Attendance", days.percent + "%"]].forEach(function (item) {
+            var span = document.createElement("span");
+            span.textContent = item[0] + ": " + item[1];
+            strip.appendChild(span);
+        });
+        studentBox.parentNode.insertBefore(strip, studentBox.nextSibling);
+    }
+
     /* House */
     var info = document.querySelector("#resultArea .student-information");
     if (info && has(extra.house)) {

@@ -222,6 +222,10 @@ function studentForFingerprint(student) {
 function reportSettingsForFingerprint() {
     const copy = Object.assign({}, reportSettings);
     delete copy.commentBank;
+    /* Motto / email / phone must not make reports count as new. */
+    delete copy.schoolMotto;
+    delete copy.schoolEmail;
+    delete copy.schoolPhone;
     delete copy.autoBehavior;
     /* Changing the report outlook must not make reports count as new. */
     delete copy.reportTemplate;
@@ -2179,7 +2183,8 @@ function initializeCollapsibleSections() {
     safely(function () {
         srgCollapsibleBlock(
             [
-                "schoolNameInput", "schoolAddressInput", "schoolLogoInput",
+                "schoolNameInput", "schoolAddressInput",
+                "schoolMottoInput", "schoolEmailInput", "schoolPhoneInput", "schoolLogoInput",
                 "schoolLogoPreview", "removeSchoolLogo", "markingSettingsBlock",
                 "nextTermBlock",
                 "saveSchoolInformation", "schoolInformationStatus"
@@ -2444,6 +2449,8 @@ function initializeElements() {
         document.getElementById(
             "schoolAddressInput"
         );
+
+    injectSchoolContactFields();
 
 
     schoolLogoInput =
@@ -3720,7 +3727,10 @@ function schoolInfoIsDefault() {
     return (
         (reportSettings.schoolName || "") === DEFAULT_REPORT_SETTINGS.schoolName &&
         (reportSettings.schoolAddress || "") === DEFAULT_REPORT_SETTINGS.schoolAddress &&
-        !reportSettings.schoolLogo
+        !reportSettings.schoolLogo &&
+        !reportSettings.schoolMotto &&
+        !reportSettings.schoolEmail &&
+        !reportSettings.schoolPhone
     );
 }
 
@@ -6777,6 +6787,48 @@ function getPlanDisplayNameFromPlan(
    SCHOOL INFORMATION
    ========================================================= */
 
+/* ---------- school motto, email and phone ---------- */
+
+const SCHOOL_CONTACT_FIELDS = [
+    { key: "schoolMotto", id: "schoolMottoInput", label: "School Motto", type: "text", placeholder: "e.g. Knowledge and Character" },
+    { key: "schoolEmail", id: "schoolEmailInput", label: "School Email Address", type: "email", placeholder: "e.g. info@myschool.com" },
+    { key: "schoolPhone", id: "schoolPhoneInput", label: "School Phone Number", type: "tel", placeholder: "e.g. 0803 000 0000" }
+];
+
+/* Built here, under School Address, so the page's HTML needs no change. */
+function injectSchoolContactFields() {
+    const address = document.getElementById("schoolAddressInput");
+    if (!address || document.getElementById("schoolMottoInput")) return;
+    let after = address;
+    SCHOOL_CONTACT_FIELDS.forEach(function (field) {
+        const label = document.createElement("label");
+        label.htmlFor = field.id;
+        label.textContent = field.label;
+        const input = document.createElement("input");
+        input.type = field.type;
+        input.id = field.id;
+        input.placeholder = field.placeholder;
+        input.maxLength = 120;
+        input.className = address.className;
+        after.parentNode.insertBefore(label, after.nextSibling);
+        label.parentNode.insertBefore(input, label.nextSibling);
+        after = input;
+    });
+}
+
+function schoolContactLine(email, phone) {
+    return [phone ? "Tel: " + phone : "", email ? "Email: " + email : ""]
+        .filter(Boolean).join("  \u2022  ");
+}
+
+function schoolContactHtml() {
+    const motto = String(reportSettings.schoolMotto || "").trim();
+    const contact = schoolContactLine(reportSettings.schoolEmail, reportSettings.schoolPhone);
+    const style = "display:block;width:100%;text-align:center;margin:3px auto 0;font-size:12px;line-height:1.25;";
+    return (motto ? '<p class="school-motto" style="' + style + 'font-style:italic;">Motto: ' + escapeHTML(motto) + "</p>" : "") +
+        (contact ? '<p class="school-contact" style="' + style + '">' + escapeHTML(contact) + "</p>" : "");
+}
+
 function loadSchoolInformation() {
 
     if (
@@ -6800,6 +6852,11 @@ function loadSchoolInformation() {
 
     }
 
+
+    SCHOOL_CONTACT_FIELDS.forEach(function (field) {
+        const input = document.getElementById(field.id);
+        if (input) input.value = reportSettings[field.key] || "";
+    });
 
     displaySchoolLogoPreview();
 
@@ -6833,6 +6890,20 @@ function saveSchoolInformation() {
         schoolAddressInput
             ? schoolAddressInput.value.trim()
             : "";
+
+
+    const emailInput = document.getElementById("schoolEmailInput");
+    if (emailInput && emailInput.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.value.trim())) {
+        if (schoolInformationStatus) {
+            schoolInformationStatus.textContent = "Please check the school email address.";
+        }
+        return;
+    }
+
+    SCHOOL_CONTACT_FIELDS.forEach(function (field) {
+        const input = document.getElementById(field.id);
+        if (input) reportSettings[field.key] = input.value.trim();
+    });
 
 
     reportSettings.schoolName =
@@ -9092,12 +9163,21 @@ function mergeAttendanceWithSaved(students, savedRows) {
         student.presentSessions = present;
         student.days_present = present / 2;
 
+        /* Totals typed online (no marks) are kept when the file is blank for this student. */
+        if (saved && Object.keys(merged).length === 0 && saved.days_opened > 0) {
+            student.manual = { present: saved.days_present, opened: saved.days_opened };
+        }
+
     });
 
     const daysOpened = heldKeys.size / 2;
 
     students.forEach(function (student) {
         student.days_opened = daysOpened;
+        if (student.manual) {
+            student.days_present = student.manual.present;
+            student.days_opened = student.manual.opened;
+        }
     });
 
     return { sessionsHeld: heldKeys.size, daysOpened: daysOpened };
@@ -9267,6 +9347,47 @@ async function preloadAttendanceForStudents(list) {
 
     }
 
+}
+
+function attendanceFigures(present, opened) {
+    if (!isFinite(present) || !isFinite(opened) || !(opened > 0)) return null;
+    return {
+        opened: opened,
+        present: present,
+        absent: Math.max(0, opened - present),
+        percent: Math.round(present / opened * 1000) / 10
+    };
+}
+
+function getStoredAttendanceFigures(student) {
+    const context = student && attendanceContextForStudent(student);
+    const cached = context && attendanceCache.get(context.key);
+    const record = cached && findAttendanceRecord(cached.lookup, student);
+    return record ? attendanceFigures(record.days_present, record.days_opened) : null;
+}
+
+/* The small attendance strip under Student Information. */
+function attendanceStripHtml(figures) {
+    if (!figures) return "";
+    const items = [
+        ["Days School Opened", formatAttendanceDays(figures.opened)],
+        ["Days Present", formatAttendanceDays(figures.present)],
+        ["Days Absent", formatAttendanceDays(figures.absent)],
+        ["Attendance", figures.percent + "%"]
+    ];
+    return '<div class="attendance-strip" style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding:4px 10px;border:1px solid #b8c4cc;border-radius:5px;font-size:11px;">' +
+        items.map(function (item) {
+            return "<span>" + item[0] + ": <strong>" + item[1] + "</strong></span>";
+        }).join("") + "</div>";
+}
+
+function cumulativeAttendanceFigures(student, model) {
+    const info = model.attendanceInfo;
+    if (!info || !info.map) return null;
+    const entry =
+        info.map.get(promotionIdentity(student.admission_no, student.student_name)) ||
+        info.map.get("name:" + normalizeStudentName(student.student_name));
+    return entry ? attendanceFigures(entry.present, entry.opened) : null;
 }
 
 /* "present/opened" for the report's Attendance box, or "" when nothing is saved. */
@@ -10236,7 +10357,7 @@ async function uploadAttendanceToDatabase(file) {
             parsed.students.length + " student(s), school opened " +
             formatAttendanceDays(parsed.daysOpened) + " day(s). " +
             "It will print in the Attendance box of each report (for example " +
-            formatAttendanceValue(parsed.students[0].days_present, parsed.daysOpened) + ").";
+            formatAttendanceValue(parsed.students[0].days_present, parsed.students[0].days_opened) + ").";
 
         if (marksSaved) {
             message += " Every P / L / A / E mark was saved too, so the next template you download shows them.";
@@ -10274,6 +10395,221 @@ async function uploadAttendanceToDatabase(file) {
 
 }
 
+/* ---------- typing attendance in by hand ---------- */
+
+let manualAttendance = null;
+
+function manualAttendanceKey(context) {
+    return [currentUserId, context && context.className, context && context.session, context && context.term].join("|");
+}
+
+function closeManualAttendance() {
+    const box = document.getElementById("manualAttendance");
+    if (box) box.innerHTML = "";
+    manualAttendance = null;
+}
+
+async function openManualAttendance() {
+
+    const context = getWorkflowContext(true);
+    const box = document.getElementById("manualAttendance");
+    if (!context || !box) return;
+
+    if (!currentUserId) {
+        setAttendanceStatus("\u274C Please sign in first.", true);
+        return;
+    }
+
+    setAttendanceStatus("\u23F3 Loading students\u2026");
+
+    try {
+
+        const roster = await fetchClassRoster(context.className, context.session);
+        const saved = await fetchAttendanceRows(context.className, context.session, context.term);
+
+        if (rosterFetchFailed || saved === null) throw new Error("Could not load the class. Please try again.");
+        if (manualAttendanceKey(context) !== manualAttendanceKey(getWorkflowContext(false))) return;
+
+        const lookup = buildAttendanceLookup(saved);
+        const used = new Set();
+
+        const rows = roster.map(function (student) {
+            const record = findAttendanceRecord(lookup, {
+                "Admission No": student.admission_no,
+                "Student Name": student.student_name
+            });
+            if (record) used.add(record);
+            return { student: student, record: record };
+        });
+
+        saved.forEach(function (record) {
+            if (!used.has(record)) rows.push({ student: record, record: record });
+        });
+
+        if (rows.length === 0) throw new Error("No students yet. Add the class list in Step 1A first.");
+
+        manualAttendance = { context: context, rows: rows };
+
+        const opened = saved.reduce(function (max, r) { return Math.max(max, r.days_opened || 0); }, 0);
+        const input = function (name, value) {
+            return '<input type="number" inputmode="decimal" min="0" step="0.5" data-att="' + name +
+                '" value="' + value + '" style="width:4.5em;">';
+        };
+
+        box.innerHTML =
+            '<div class="attendance-row"><label>Days school opened ' + input("opened", opened || "") + "</label></div>" +
+            '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' +
+            "<thead><tr><th style=\"text-align:left;\">Student</th><th>Present</th><th>Absent</th><th>%</th></tr></thead><tbody>" +
+            rows.map(function (row, i) {
+                return '<tr data-row="' + i + '"><td>' + escapeHTML(row.student.student_name) + "</td>" +
+                    "<td>" + input("present", row.record ? row.record.days_present : "") + "</td>" +
+                    "<td>" + input("absent", "") + "</td>" +
+                    '<td data-att="percent"></td></tr>';
+            }).join("") +
+            "</tbody></table></div>" +
+            '<div class="attendance-row"><button type="button" id="saveManualAttendance">Save Attendance</button></div>';
+
+        const save = document.getElementById("saveManualAttendance");
+        const upload = document.getElementById("uploadAttendanceButton");
+        if (upload) save.className = upload.className;
+        save.addEventListener("click", saveManualAttendance);
+
+        box.querySelectorAll("tr[data-row]").forEach(function (tr) { refreshManualRow(tr, "present"); });
+        setAttendanceStatus("Enter days school opened, then days present or days absent for each student.");
+
+    } catch (error) {
+        console.error("Manual attendance error:", error);
+        setAttendanceStatus("\u274C " + (error.message || "Could not load the class."), true);
+    }
+
+}
+
+/* Present and Absent fill each other in; the percentage follows. */
+function refreshManualRow(tr, typed) {
+    const box = document.getElementById("manualAttendance");
+    const opened = parseFloat(box.querySelector('[data-att="opened"]').value);
+    const present = tr.querySelector('[data-att="present"]');
+    const absent = tr.querySelector('[data-att="absent"]');
+    const source = typed === "absent" ? absent : present;
+    const other = typed === "absent" ? present : absent;
+    const value = parseFloat(source.value);
+
+    other.value = isFinite(value) && opened >= value ? opened - value : "";
+
+    const figures = attendanceFigures(parseFloat(present.value), opened);
+    tr.querySelector('[data-att="percent"]').textContent =
+        figures && figures.present <= opened ? figures.percent + "%" : "";
+}
+
+async function saveManualAttendance() {
+
+    const state = manualAttendance;
+    const box = document.getElementById("manualAttendance");
+    if (!state || !box) return;
+
+    const context = state.context;
+
+    if (manualAttendanceKey(context) !== manualAttendanceKey(getWorkflowContext(false))) {
+        closeManualAttendance();
+        setAttendanceStatus("\u274C The class or term changed. Please open the list again.", true);
+        return;
+    }
+
+    const opened = Number(box.querySelector('[data-att="opened"]').value);
+    const validDays = function (n) { return isFinite(n) && n >= 0 && Number.isInteger(n * 2); };
+
+    if (!validDays(opened) || opened === 0) {
+        setAttendanceStatus("\u274C Enter the number of days school opened.", true);
+        return;
+    }
+
+    const payload = [];
+    const now = new Date().toISOString();
+
+    for (const tr of box.querySelectorAll("tr[data-row]")) {
+
+        const row = state.rows[Number(tr.getAttribute("data-row"))];
+        const presentText = tr.querySelector('[data-att="present"]').value;
+        const absentText = tr.querySelector('[data-att="absent"]').value;
+
+        if (presentText === "" && absentText === "") continue;
+
+        const present = Number(presentText);
+
+        if (presentText === "" || !validDays(present) || present > opened) {
+            setAttendanceStatus("\u274C Check " + row.student.student_name +
+                ": days present/absent must be whole or half days, not more than days opened.", true);
+            return;
+        }
+
+        const record = row.record;
+        if (record && record.days_present === present && record.days_opened === opened) continue;
+
+        const source = record || row.student;
+
+        payload.push({
+            owner_user_id: currentUserId,
+            website_id: WEBSITE_ID,
+            class_name: context.className,
+            session: context.session,
+            term: context.term,
+            admission_no: source.admission_no || "",
+            student_name: source.student_name,
+            match_key: (record && record.match_key) || computeMatchKey(source.admission_no, source.student_name),
+            days_present: present,
+            days_opened: opened,
+            /* A changed "present" figure replaces the day-by-day marks. */
+            marks: record && record.days_present === present ? record.marks : {},
+            updated_at: now
+        });
+
+    }
+
+    if (payload.length === 0) {
+        setAttendanceStatus("Nothing new to save.");
+        return;
+    }
+
+    const button = document.getElementById("saveManualAttendance");
+    button.disabled = true;
+    setAttendanceStatus("\u23F3 Saving\u2026");
+
+    try {
+
+        const options = { onConflict: "owner_user_id,website_id,class_name,session,term,match_key" };
+        const withoutMarks = function () {
+            return payload.map(function (row) {
+                const copy = Object.assign({}, row);
+                delete copy.marks;
+                return copy;
+            });
+        };
+
+        let result = await supabaseClient.from(ATTENDANCE_TABLE)
+            .upsert(attendanceMarksColumnMissing ? withoutMarks() : payload, options);
+
+        if (result.error && !attendanceMarksColumnMissing && isMissingAttendanceMarksColumn(result.error)) {
+            attendanceMarksColumnMissing = true;
+            result = await supabaseClient.from(ATTENDANCE_TABLE).upsert(withoutMarks(), options);
+        }
+
+        if (result.error) {
+            throw new Error((result.error.message || "Could not save.") + attendanceDatabaseHint(result.error));
+        }
+
+        attendanceCache.clear();
+        closeManualAttendance();
+        setAttendanceStatus("\u2705 Attendance saved for " + payload.length + " student(s).");
+        refreshAttendanceSummary();
+
+    } catch (error) {
+        console.error("Manual attendance save error:", error);
+        setAttendanceStatus("\u274C " + (error.message || "Could not save the attendance."), true);
+        button.disabled = false;
+    }
+
+}
+
 /* ---------- what is already saved ---------- */
 
 async function refreshAttendanceSummary() {
@@ -10283,6 +10619,10 @@ async function refreshAttendanceSummary() {
         if (!attendanceSummaryElement) return;
 
         const context = getWorkflowContext(false);
+
+        if (manualAttendance && manualAttendanceKey(manualAttendance.context) !== manualAttendanceKey(context)) {
+            closeManualAttendance();
+        }
 
         if (!context || !context.className || !context.session || !context.term || !currentUserId) {
             attendanceSummaryElement.innerHTML = "";
@@ -10324,7 +10664,9 @@ async function refreshAttendanceSummary() {
             "<th style=\"" + cell + "\">Adm No</th>" +
             "<th style=\"" + cell + "text-align:left;\">Student Name</th>" +
             "<th style=\"" + cell + "\">Days Present</th>" +
-            "<th style=\"" + cell + "\">Days Opened</th></tr>";
+            "<th style=\"" + cell + "\">Days Opened</th>" +
+            "<th style=\"" + cell + "\">Days Absent</th>" +
+            "<th style=\"" + cell + "\">%</th></tr>";
 
         rows.forEach(function (row, index) {
             html +=
@@ -10332,7 +10674,9 @@ async function refreshAttendanceSummary() {
                 "<td style=\"" + cell + "text-align:center;\">" + escapeHTML(row.admission_no) + "</td>" +
                 "<td style=\"" + cell + "\">" + escapeHTML(row.student_name) + "</td>" +
                 "<td style=\"" + cell + "text-align:center;\">" + escapeHTML(formatAttendanceDays(row.days_present)) + "</td>" +
-                "<td style=\"" + cell + "text-align:center;\">" + escapeHTML(formatAttendanceDays(row.days_opened)) + "</td></tr>";
+                "<td style=\"" + cell + "text-align:center;\">" + escapeHTML(formatAttendanceDays(row.days_opened)) + "</td>" +
+                "<td style=\"" + cell + "text-align:center;\">" + escapeHTML(formatAttendanceDays(Math.max(0, row.days_opened - row.days_present))) + "</td>" +
+                "<td style=\"" + cell + "text-align:center;\">" + (row.days_opened > 0 ? Math.round(row.days_present / row.days_opened * 1000) / 10 + "%" : "") + "</td></tr>";
         });
 
         html += "</table></details>";
@@ -10402,6 +10746,9 @@ function initializeAttendanceSection() {
             "Download Attendance Template</button></div>" +
             "<div class=\"attendance-row\"><input type=\"file\" id=\"attendanceFile\" accept=\".xlsx,.xls\">" +
             "<button type=\"button\" id=\"uploadAttendanceButton\">Upload Attendance</button></div>" +
+            "<div class=\"attendance-row\"><button type=\"button\" id=\"openManualAttendance\">" +
+            "Enter Attendance Online</button></div>" +
+            "<div id=\"manualAttendance\"></div>" +
             "<p id=\"attendanceStatus\" role=\"status\" style=\"min-height:1.2em;font-weight:600;\"></p>" +
             "<div id=\"attendanceSummary\"></div>";
 
@@ -10434,6 +10781,18 @@ function initializeAttendanceSection() {
 
     if (attendanceDownloadButton) attendanceDownloadButton.addEventListener("click", downloadAttendanceTemplate);
     if (attendanceUploadButton) attendanceUploadButton.addEventListener("click", handleAttendanceUploadButton);
+
+    const manualButton = document.getElementById("openManualAttendance");
+    if (manualButton) {
+        if (attendanceUploadButton) manualButton.className = attendanceUploadButton.className;
+        manualButton.addEventListener("click", openManualAttendance);
+        document.getElementById("manualAttendance").addEventListener("input", function (event) {
+            const typed = event.target.getAttribute("data-att");
+            const tr = event.target.closest("tr[data-row]");
+            if (tr) refreshManualRow(tr, typed);
+            else this.querySelectorAll("tr[data-row]").forEach(function (row) { refreshManualRow(row, "present"); });
+        });
+    }
 
     if (attendanceFileInput) {
         attendanceFileInput.addEventListener("change", function () {
@@ -12609,6 +12968,7 @@ function createCumulativeReport(student, model) {
                     : ""}
                 <h1>${escapeHTML(reportSettings.schoolName)}</h1>
                 <p>${escapeHTML(reportSettings.schoolAddress)}</p>
+                ${schoolContactHtml()}
                 <h2>CUMULATIVE (ANNUAL) REPORT SHEET</h2>
             </div>
 
@@ -12624,6 +12984,8 @@ function createCumulativeReport(student, model) {
                 <div><strong>Terms Included:</strong> ${escapeHTML(termsIncluded)}</div>
                 <div><strong>Class Size:</strong> ${model.students.length}</div>
             </div>
+
+            ${attendanceStripHtml(cumulativeAttendanceFigures(student, model))}
 
             ${sectionHead("02", "Academic Performance", "Term-by-term and cumulative results")}
 
@@ -12798,7 +13160,9 @@ async function publishOneCumulativeResult(student, model) {
 
     try {
 
-        const { data, error } = await supabaseClient.rpc("publish_student_result", {
+        if (!model.attendanceInfo) model.attendanceInfo = await cumulativeLoadAttendance(model);
+
+        const params = {
             p_website_id: WEBSITE_ID,
             p_school_name: reportSettings.schoolName || null,
             p_school_address: reportSettings.schoolAddress || null,
@@ -12816,7 +13180,20 @@ async function publishOneCumulativeResult(student, model) {
             p_teacher_comment: comments.teacher || null,
             p_principal_comment: comments.principal || null,
             p_subjects: subjects
-        });
+        };
+
+        let { data, error } = await supabaseClient.rpc("publish_student_result", Object.assign({}, params, {
+            p_extra: {
+                school_motto: reportSettings.schoolMotto || "",
+                school_email: reportSettings.schoolEmail || "",
+                school_phone: reportSettings.schoolPhone || "",
+                attendance_detail: cumulativeAttendanceFigures(student, model)
+            }
+        }));
+
+        if (error && (error.code === "PGRST202" || /p_extra|could not find the function/i.test(error.message || ""))) {
+            ({ data, error } = await supabaseClient.rpc("publish_student_result", params));
+        }
 
         if (error) {
             console.error("Cumulative publish RPC error:", error);
@@ -18276,6 +18653,10 @@ function buildPublishExtra(student, subjects, overallTotal, average, behavior) {
     });
 
     return {
+        school_motto: reportSettings.schoolMotto || "",
+        school_email: reportSettings.schoolEmail || "",
+        school_phone: reportSettings.schoolPhone || "",
+        attendance_detail: getStoredAttendanceFigures(student),
         house: student["House"] || "",
         student_photo: photo,
         subject_extras: subjectExtras,
@@ -20243,6 +20624,7 @@ function createReport(student) {
                             .schoolAddress
                     )}
                 </p>
+                ${schoolContactHtml()}
 
                 <h2> ${isMidTermReport() ? "MID-TERM ASSESSMENT REPORT" : "STUDENT REPORT SHEET"} </h2>
 
@@ -20370,6 +20752,8 @@ function createReport(student) {
 
             </div>
 
+
+            ${attendanceStripHtml(getStoredAttendanceFigures(student))}
 
             <!-- SUBJECT RESULTS -->
 
