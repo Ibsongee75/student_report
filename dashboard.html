@@ -32,6 +32,10 @@
     .links { display:flex; gap:10px; flex-wrap:wrap; }
     .links a { background:var(--accent); color:#fff; text-decoration:none; padding:10px 14px; border-radius:10px; font-weight:600; }
     #msg { text-align:center; color:var(--muted); padding:30px 0; }
+    .cls { border-top:1px solid var(--line); padding:10px 0; font-size:14px; }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .chip { border:1px solid var(--ok); border-radius:999px; padding:3px 10px; font-size:13px; }
+    .chip.none { border-color:var(--warn); border-style:dashed; color:var(--warn); }
     .muted { color:var(--muted); font-size:13px; }
 </style>
 </head>
@@ -51,6 +55,7 @@
         </div>
         <div class="grid" id="stats"></div>
         <div class="card" id="attnCard"><h2>⚠️ Needs attention</h2><div id="attn"></div></div>
+        <div class="card"><h2>📝 Scores entered</h2><div id="scoresBox"></div></div>
         <div class="card"><h2>Students per class</h2><div id="perClass"></div></div>
         <div class="card"><h2>School fees</h2><div id="feesBox"></div></div>
         <div class="card"><h2>Report allowance</h2><div id="reports"></div></div>
@@ -67,7 +72,7 @@
 <script>
 /* Set to "ibsongee75" on the second site. */
 var WEBSITE_ID = "ibsongee75";
-var CONTEXT_KEY = "reportgen1_academic_context";
+var CONTEXT_KEY = "ibsongee75_academic_context";
 
 var client = supabase.createClient(
     "https://nzeddvcmabfodmvmgsyg.supabase.co",
@@ -255,6 +260,89 @@ function renderAttention(state) {
     return count;
 }
 
+/* A saved row counts only if at least one score is filled in, because
+   uploads also save students whose score cells are blank. */
+function hasScore(r) {
+    var values = [r.first_ca, r.second_ca, r.exams];
+    var extras = r.extras || {};
+    Object.keys(extras).forEach(function (k) { values.push(extras[k]); });
+    return values.some(function (v) { return v !== null && v !== undefined && v !== ""; });
+}
+
+function renderScores(state, session, term) {
+    var box = document.getElementById("scoresBox");
+    box.innerHTML = "";
+    if (!state.scores) {
+        box.appendChild(el("p", "muted", "Could not load scores. Refresh the page to try again."));
+        return null;
+    }
+    var settings = state.settings || {};
+    var classLevels = settings.classLevels || {};
+    var subjectLevels = settings.subjectLevels || {};
+    var rows = state.scores.filter(function (r) {
+        return r.session === session && (term === "All" || r.term === term) && hasScore(r);
+    });
+    var names = state.classes.map(function (c) { return c.class_name; });
+    rows.forEach(function (r) {
+        if (!names.some(function (n) { return normKey(n) === normKey(r.class_name); })) names.push(r.class_name);
+    });
+    if (!names.length) {
+        box.appendChild(el("p", "muted", "No classes yet."));
+        return null;
+    }
+    box.appendChild(el("p", "muted", term === "All"
+        ? "Green: scores entered (terms shown). Dashed: none in any term."
+        : "Green: scores entered (students scored / students in class). Dashed: none yet."));
+
+    var done = 0, total = 0;
+    names.forEach(function (name) {
+        var key = normKey(name), level = "";
+        Object.keys(classLevels).forEach(function (n) { if (normKey(n) === key) level = classLevels[n]; });
+
+        var subjects = {};
+        function subject(n) {
+            return subjects[normKey(n)] || (subjects[normKey(n)] = { name: n, students: {}, terms: {} });
+        }
+        state.subjectList.forEach(function (n) {
+            var lv = Array.isArray(subjectLevels[n]) ? subjectLevels[n] : [];
+            if (!level || !lv.length || lv.indexOf(level) >= 0) subject(n);
+        });
+        rows.forEach(function (r) {
+            if (normKey(r.class_name) !== key) return;
+            var s = subject(r.subject);
+            s.students[r.match_key] = true;
+            s.terms[r.term] = true;
+        });
+
+        var roster = {};
+        state.students.forEach(function (st) {
+            if (st.session === session && normKey(st.class_name) === key) roster[st.match_key] = true;
+        });
+        var size = Object.keys(roster).length;
+
+        var list = Object.keys(subjects).map(function (k) { return subjects[k]; });
+        list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+        var entered = list.filter(function (s) { return Object.keys(s.students).length; });
+        done += entered.length; total += list.length;
+
+        var item = el("div", "cls");
+        item.appendChild(el("strong", "", name + ": " + entered.length + " of " + list.length + " subjects"));
+        var chips = el("div", "chips");
+        entered.forEach(function (s) {
+            var detail = term === "All"
+                ? TERMS.filter(function (t) { return s.terms[t]; }).map(function (t) { return t.replace(" Term", ""); }).join(", ")
+                : Object.keys(s.students).length + (size ? "/" + size : "");
+            chips.appendChild(el("span", "chip", "✓ " + s.name + " (" + detail + ")"));
+        });
+        list.forEach(function (s) {
+            if (entered.indexOf(s) < 0) chips.appendChild(el("span", "chip none", s.name));
+        });
+        item.appendChild(list.length ? chips : el("div", "muted", "No subjects set up."));
+        box.appendChild(item);
+    });
+    return { done: done, total: total };
+}
+
 function addStat(n, label) {
     var s = el("div", "stat");
     s.appendChild(el("div", "n", String(n)));
@@ -285,6 +373,8 @@ function render(state) {
     if (state.staffPending) addStat(state.staffPending, "Staff awaiting approval");
     var needs = renderAttention(state);
     if (needs) addStat(needs, "Staff slots unassigned");
+    var scored = renderScores(state, session, term);
+    if (scored) addStat(scored.done + " / " + scored.total, "Class subjects with scores");
     var fees = renderFees(state, session, term);
     if (fees) {
         addStat(money(fees.total.collected), "Fees collected");
@@ -355,6 +445,20 @@ function render(state) {
             fees = { items: fr[0], payments: fr[1], manual: fr[2] };
         } catch (fe) { console.warn("Fees not available:", fe); }
 
+        var scores = null;
+        try {
+            var loadScores = function (columns) {
+                return fetchAll(function () {
+                    return client.from("subject_scores").select(columns)
+                        .eq("user_id", user.id).eq("website_id", WEBSITE_ID)
+                        .order("class_name").order("session").order("term").order("subject").order("match_key");
+                });
+            };
+            var cols = "class_name, session, term, subject, match_key, first_ca, second_ca, exams";
+            /* Older databases have no "extras" column. */
+            scores = await loadScores(cols + ", extras").catch(function () { return loadScores(cols); });
+        } catch (se) { console.warn("Scores not available:", se); }
+
         var classes = (results[0].data) || [];
         var students = results[1];
         var staffRows = (results[2].data) || [];
@@ -375,6 +479,7 @@ function render(state) {
             subjects: subjectCount,
             staffApproved: staffRows.filter(function (r) { return r.status === "approved"; }).length,
             fees: fees,
+            scores: scores,
             assignments: assignments,
             subjectList: subjectList,
             settings: profileRow.report_settings || {},
@@ -382,7 +487,7 @@ function render(state) {
         };
 
         var sessions = [];
-        students.forEach(function (s) { if (s.session && sessions.indexOf(s.session) < 0) sessions.push(s.session); });
+        students.concat(scores || []).forEach(function (s) { if (s.session && sessions.indexOf(s.session) < 0) sessions.push(s.session); });
         sessions.sort().reverse();
         var saved = {};
         try { saved = JSON.parse(localStorage.getItem(CONTEXT_KEY) || "{}") || {}; } catch (e) {}
