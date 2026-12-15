@@ -37,6 +37,19 @@
     .chip { border:1px solid var(--ok); border-radius:999px; padding:3px 10px; font-size:13px; }
     .chip.none { border-color:var(--warn); border-style:dashed; color:var(--warn); }
     .muted { color:var(--muted); font-size:13px; }
+    .ico { display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; font-size:18px; flex:none; background:color-mix(in srgb, var(--tint,var(--accent)) 16%, transparent); }
+    .stat { display:flex; align-items:center; gap:12px; }
+    .stat .txt { min-width:0; }
+    .stat .n { font-size:24px; line-height:1.15; }
+    .card h2 { display:flex; align-items:center; gap:10px; }
+    .card h2 .ico { width:30px; height:30px; font-size:16px; border-radius:9px; }
+    .rep { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+    .rep:first-child { border-top:0; }
+    .rep .who { flex:1; min-width:0; }
+    .rep .who b { display:block; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .rep .who span { color:var(--muted); font-size:13px; }
+    .rep .when { color:var(--muted); font-size:12px; text-align:right; flex:none; }
+    .tag { display:inline-block; background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); border-radius:999px; padding:1px 9px; font-size:12px; font-weight:600; margin-right:6px; }
 </style>
 </head>
 <body>
@@ -54,12 +67,13 @@
             <select id="termSel"></select>
         </div>
         <div class="grid" id="stats"></div>
-        <div class="card" id="attnCard"><h2>⚠️ Needs attention</h2><div id="attn"></div></div>
-        <div class="card"><h2>📝 Scores entered</h2><div id="scoresBox"></div></div>
-        <div class="card"><h2>Students per class</h2><div id="perClass"></div></div>
-        <div class="card"><h2>School fees</h2><div id="feesBox"></div></div>
-        <div class="card"><h2>Report allowance</h2><div id="reports"></div></div>
-        <div class="card"><h2>Quick links</h2>
+        <div class="card"><h2><span class="ico" style="--tint:#7c3aed">🧾</span>Recently generated reports</h2><div id="recentReports"></div></div>
+        <div class="card" id="attnCard"><h2><span class="ico" style="--tint:#d97706">⚠️</span>Needs attention</h2><div id="attn"></div></div>
+        <div class="card"><h2><span class="ico" style="--tint:#2563eb">📝</span>Scores entered</h2><div id="scoresBox"></div></div>
+        <div class="card"><h2><span class="ico" style="--tint:#0891b2">🎓</span>Students per class</h2><div id="perClass"></div></div>
+        <div class="card"><h2><span class="ico" style="--tint:#16a34a">💰</span>School fees</h2><div id="feesBox"></div></div>
+        <div class="card"><h2><span class="ico" style="--tint:#db2777">📄</span>Report allowance</h2><div id="reports"></div></div>
+        <div class="card"><h2><span class="ico" style="--tint:#475569">🔗</span>Quick links</h2>
             <div class="links">
                 <a href="timetable.html">🗓️ Lesson timetable</a>
                 <a href="post-announcement.html">📢 Post announcement</a>
@@ -343,11 +357,45 @@ function renderScores(state, session, term) {
     return { done: done, total: total };
 }
 
-function addStat(n, label) {
+function addStat(n, label, icon, tint) {
     var s = el("div", "stat");
-    s.appendChild(el("div", "n", String(n)));
-    s.appendChild(el("div", "l", label));
+    var ic = el("span", "ico", icon || "📊");
+    if (tint) ic.style.setProperty("--tint", tint);
+    s.appendChild(ic);
+    var t = el("div", "txt");
+    t.appendChild(el("div", "n", String(n)));
+    t.appendChild(el("div", "l", label));
+    s.appendChild(t);
     document.getElementById("stats").appendChild(s);
+}
+
+/* Last 10 generated reports (saved by the report generator). */
+function renderRecentReports(state) {
+    var box = document.getElementById("recentReports");
+    box.innerHTML = "";
+    var list = state.settings && Array.isArray(state.settings.recentReports) ? state.settings.recentReports : [];
+    list = list.filter(function (r) { return r && r.name; })
+        .sort(function (a, b) { return String(b.at || "").localeCompare(String(a.at || "")); })
+        .slice(0, 10);
+    if (!list.length) {
+        box.appendChild(el("p", "muted", "No reports generated yet. The next ones you generate will appear here."));
+        return;
+    }
+    list.forEach(function (r) {
+        var row = el("div", "rep");
+        row.appendChild(el("span", "ico", "🧑‍🎓"));
+        var who = el("div", "who");
+        who.appendChild(el("b", "", r.name));
+        var sub = el("span", "");
+        sub.appendChild(el("span", "tag", r.cls || "No class"));
+        sub.appendChild(document.createTextNode([r.term, r.session].filter(Boolean).join(" · ")));
+        who.appendChild(sub);
+        row.appendChild(who);
+        var d = r.at ? new Date(r.at) : null;
+        row.appendChild(el("div", "when", d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + "\n" + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""));
+        box.appendChild(row);
+    });
+    box.querySelectorAll(".when").forEach(function (w) { w.style.whiteSpace = "pre-line"; });
 }
 
 function render(state) {
@@ -365,20 +413,21 @@ function render(state) {
 
     var stats = document.getElementById("stats");
     stats.innerHTML = "";
-    addStat(state.classes.length, "Classes");
-    addStat(students.length, "Students (" + session + ")");
-    addStat(boys + " / " + girls, "Boys / Girls");
-    addStat(state.subjects, "School subjects");
-    addStat(state.staffApproved, "Staff approved");
-    if (state.staffPending) addStat(state.staffPending, "Staff awaiting approval");
+    addStat(state.classes.length, "Classes", "🏫", "#2563eb");
+    addStat(students.length, "Students (" + session + ")", "🎓", "#0891b2");
+    addStat(boys + " / " + girls, "Boys / Girls", "👫", "#7c3aed");
+    addStat(state.subjects, "School subjects", "📚", "#d97706");
+    addStat(state.staffApproved, "Staff approved", "✅", "#16a34a");
+    if (state.staffPending) addStat(state.staffPending, "Staff awaiting approval", "⏳", "#d97706");
+    renderRecentReports(state);
     var needs = renderAttention(state);
-    if (needs) addStat(needs, "Staff slots unassigned");
+    if (needs) addStat(needs, "Staff slots unassigned", "⚠️", "#dc2626");
     var scored = renderScores(state, session, term);
-    if (scored) addStat(scored.done + " / " + scored.total, "Class subjects with scores");
+    if (scored) addStat(scored.done + " / " + scored.total, "Class subjects with scores", "📝", "#2563eb");
     var fees = renderFees(state, session, term);
     if (fees) {
-        addStat(money(fees.total.collected), "Fees collected");
-        addStat(money(Math.max(0, fees.total.expected - fees.total.collected - fees.total.waived)), "Fees outstanding");
+        addStat(money(fees.total.collected), "Fees collected", "💰", "#16a34a");
+        addStat(money(Math.max(0, fees.total.expected - fees.total.collected - fees.total.waived)), "Fees outstanding", "🧮", "#dc2626");
     }
 
     var box = document.getElementById("perClass");

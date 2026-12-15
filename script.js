@@ -13580,6 +13580,7 @@ async function generateCumulativeReports(mode) {
                 "Admission No": toCharge[i].student.admission_no,
                 "Student Name": toCharge[i].student.student_name,
                 "Session": context.session,
+                "Class": context.className,
                 "Term": "Cumulative"
             });
         }
@@ -17815,7 +17816,64 @@ async function refreshReportsGeneratedFromServer() {
    later publish of the same result would also be charged, which is
    the safe direction to fail in.
 */
+/* Keeps the 10 most recently generated reports (student + class) inside
+   school_profile.report_settings so the dashboard can list them.
+   No new database table is needed. Owner accounts only. */
+function recordRecentReport(student) {
+
+    try {
+
+        if (staffContext || !student) return;
+
+        const name = String(student["Student Name"] || "").trim();
+        if (!name) return;
+
+        let className = String(student["Class"] || "").trim();
+
+        if (!className) {
+            try {
+                const ctx = getWorkflowContext(false);
+                className = String((ctx && ctx.className) || "").trim();
+            } catch (e) { /* no class selected */ }
+        }
+
+        const session = String(student["Session"] || "").trim();
+        const term = publishTermLabel(student["Term"], activeReportType);
+        const admissionNo = String(student["Admission No"] || "").trim();
+        const key = [admissionNo || name, session, term].join("|").toLowerCase();
+
+        let list = Array.isArray(reportSettings.recentReports)
+            ? reportSettings.recentReports.slice()
+            : [];
+
+        list = list.filter(function (r) { return r && r.k !== key; });
+
+        list.unshift({
+            k: key,
+            name: name,
+            cls: className,
+            session: session,
+            term: term,
+            at: new Date().toISOString()
+        });
+
+        reportSettings.recentReports = list.slice(0, 10);
+
+        try {
+            localStorage.setItem(REPORT_SETTINGS_STORAGE_KEY, JSON.stringify(reportSettings));
+        } catch (e) { /* storage unavailable */ }
+
+        scheduleSchoolProfileSync();
+
+    } catch (error) {
+        console.error("Unable to record recent report:", error);
+    }
+
+}
+
 async function logReportGenerated(student) {
+
+    recordRecentReport(student);
 
     try {
 
