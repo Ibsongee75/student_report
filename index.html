@@ -416,6 +416,49 @@
     margin-bottom: 14px;
 }
 
+/* Show/hide password eye button */
+.srg-pw-wrap {
+    position: relative;
+    display: block;
+    margin-bottom: 14px;
+}
+
+.srg-pw-wrap input {
+    margin-bottom: 0 !important;
+    padding-right: 46px !important;
+}
+
+.srg-pw-eye {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    color: var(--srg-ink-soft);
+    cursor: pointer;
+}
+
+.srg-pw-eye:hover,
+.srg-pw-eye:focus-visible {
+    color: var(--srg-ink);
+}
+
+.srg-pw-eye svg {
+    width: 22px;
+    height: 22px;
+    pointer-events: none;
+}
+
 .srg-get-started-inner input:focus {
     outline: 2px solid var(--srg-green);
     outline-offset: 1px;
@@ -572,10 +615,13 @@ html {
     padding: 0 24px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 12px;
 }
 
 .srg-brand {
+    flex: 1;
+    min-width: 0;
     font-family: 'Fraunces', Georgia, serif;
     font-weight: 700;
     font-size: 1.1rem;
@@ -621,26 +667,132 @@ html {
     transform: translateY(-7px) rotate(-45deg);
 }
 
+/* The menu is a side drawer: full height, covering the left part of the screen. */
 .srg-menu {
     display: none;
-    position: absolute;
-    top: 100%;
-    right: 24px;
-    width: 340px;
-    max-width: calc(100vw - 32px);
-    max-height: calc(100vh - 80px);
-    overflow-y: auto;
-    list-style: none;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: clamp(260px, 60vw, 360px);
+    z-index: 2;
     margin: 0;
-    padding: 8px 12px 14px;
+    padding: 68px 12px calc(18px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    list-style: none;
     background: var(--srg-paper);
-    border: 1px solid var(--srg-line);
-    border-radius: 0 0 var(--srg-radius) var(--srg-radius);
-    box-shadow: 0 8px 16px rgba(27, 42, 74, 0.12);
+    border-right: 1px solid var(--srg-line);
+    border-radius: 0 16px 16px 0;
+    box-shadow: 8px 0 24px rgba(27, 42, 74, 0.22);
 }
 
 .srg-menu.srg-open {
     display: block;
+    animation: srgSheetUp 0.22s ease-out;
+}
+
+.srg-menu-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: rgba(27, 42, 74, 0.35);
+}
+
+.srg-menu-backdrop.srg-open {
+    display: block;
+    animation: srgFadeIn 0.2s ease-out;
+}
+
+.srg-menu-toggle {
+    position: relative;
+    z-index: 3;
+    order: -1;
+    flex: none;
+}
+
+.srg-menu-toggle[aria-expanded="true"] {
+    background: var(--srg-paper);
+}
+
+@keyframes srgSheetUp {
+    from { transform: translateX(-100%); }
+    to   { transform: translateX(0); }
+}
+
+@keyframes srgFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+/* What's New notification: small card under the top bar. */
+.srg-toast {
+    display: none;
+    position: fixed;
+    top: 68px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 0;
+    width: min(340px, calc(100vw - 24px));
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 12px;
+    background: var(--srg-ink);
+    color: #fff;
+    font-family: 'Public Sans', system-ui, sans-serif;
+    font-size: 0.82rem;
+    line-height: 1.3;
+    border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(27, 42, 74, 0.3);
+}
+
+.srg-toast.srg-show {
+    display: flex;
+    animation: srgToastIn 0.3s ease-out;
+}
+
+.srg-toast a {
+    flex: 1;
+    min-width: 0;
+    color: #fff;
+    text-decoration: none;
+}
+
+.srg-toast strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.srg-toast small {
+    display: block;
+    opacity: 0.75;
+    font-size: 0.72rem;
+}
+
+.srg-toast button {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+@keyframes srgToastIn {
+    from { opacity: 0; transform: translate(-50%, -10px); }
+    to   { opacity: 1; transform: translate(-50%, 0); }
 }
 
 .srg-menu li {
@@ -701,16 +853,6 @@ html {
 
     .srg-topbar-inner {
         padding: 0 16px;
-    }
-
-    .srg-menu {
-        left: 0;
-        right: 0;
-        width: auto;
-        max-width: none;
-        border-left: 0;
-        border-right: 0;
-        border-radius: 0;
     }
 
 }
@@ -1055,6 +1197,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
                 <li class="srg-group-app"><a href="#srg-step-0">Step 0: Manage classes</a></li>
                 <li class="srg-group-app srg-owner-only"><a href="#staffManagementSection">👥 Staff access</a></li>
                 <li class="srg-group-app srg-owner-only"><a href="#schoolFeesMenu">₦ School fees</a></li>
+                <li class="srg-group-app srg-owner-only"><a href="#schoolStaffMenu">👥 Staff management</a></li>
                 <li class="srg-group-app"><a href="admissions.html">🎓 Admissions</a></li>
                 <li class="srg-group-app"><a href="post-announcement.html">📢 Post announcement</a></li>
                 <li class="srg-group-app"><a href="#studentRosterSection">Step 1A: Class list</a></li>
@@ -1073,6 +1216,16 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
                 <li class="srg-group-home"><a href="#authSection" class="srg-menu-cta">Get started</a></li>
 
             </ul>
+
+            <div class="srg-menu-backdrop" id="srgMenuBackdrop"></div>
+
+            <div class="srg-toast" id="srgToast" role="status" aria-live="polite">
+                <a href="whats-new.html" id="srgToastLink">
+                    <strong id="srgToastTitle"></strong>
+                    <small id="srgToastMeta"></small>
+                </a>
+                <button type="button" id="srgToastClose" aria-label="Dismiss notification">&times;</button>
+            </div>
 
         </div>
     </nav>
@@ -2630,6 +2783,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
   <script src="drive-backup.js?v=2"></script>
     <script src="script.js?v=42"></script>
   <script src="fees.js?v=3"></script>
+    <script src="staff.js?v=1"></script>
   
 
 
@@ -2641,6 +2795,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
     var nav = document.querySelector(".srg-topbar");
     var toggle = document.getElementById("srgMenuToggle");
     var menu = document.getElementById("srgMenu");
+    var backdrop = document.getElementById("srgMenuBackdrop");
     var appSection = document.getElementById("appSection");
     if (!nav || !toggle || !menu) return;
 
@@ -2670,6 +2825,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
     function setOpen(open) {
         if (open) { refreshMode(); updateMenuForRole(); }
         menu.classList.toggle("srg-open", open);
+        if (backdrop) backdrop.classList.toggle("srg-open", open);
         toggle.setAttribute("aria-expanded", open ? "true" : "false");
         toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     }
@@ -2698,6 +2854,8 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
     document.addEventListener("click", function (event) {
         if (!event.target.closest(".srg-topbar")) setOpen(false);
     });
+
+    if (backdrop) backdrop.addEventListener("click", function () { setOpen(false); });
 })();
 </script>
 
@@ -3127,6 +3285,113 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
         banner.style.display = "none";
         try { localStorage.setItem("appBannerClosed", "1"); } catch (e) {}
     };
+})();
+</script>
+
+<script>
+/* What's New notification: shows the newest unread update as a small
+   card at the top (signed-in users only). Tapping it opens What's New,
+   which marks everything as read. The x hides it until a newer post. */
+(function () {
+    var WEBSITE_ID = "reportgen1";
+    var SUPABASE_URL = "https://nzeddvcmabfodmvmgsyg.supabase.co";
+    var SUPABASE_KEY = "sb_publishable_Iaro_sV4r31wPbLycRB4Eg_OCDBy2u3";
+    var SEEN_KEY = "srg_whatsnew_seen_" + WEBSITE_ID;       /* same key as whats-new.html */
+    var HIDE_KEY = "srg_whatsnew_toast_hidden_" + WEBSITE_ID;
+
+    var nav = document.querySelector(".srg-topbar");
+    var toast = document.getElementById("srgToast");
+    var title = document.getElementById("srgToastTitle");
+    var meta = document.getElementById("srgToastMeta");
+    var closeBtn = document.getElementById("srgToastClose");
+    if (!nav || !toast || !window.supabase) return;
+
+    var unread = [];
+    var timer = null;
+
+    function get(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+    function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+    function render() {
+        var signedIn = nav.classList.contains("srg-in");
+        if (!unread.length || !signedIn) {
+            toast.classList.remove("srg-show");
+            return;
+        }
+        if (toast.classList.contains("srg-show")) return;
+        title.textContent = "🆕 " + unread[0].title;
+        meta.textContent = unread.length > 1
+            ? "+" + (unread.length - 1) + " more update" + (unread.length > 2 ? "s" : "") + " · tap to view"
+            : "What\u2019s New · tap to view";
+        toast.classList.add("srg-show");
+        clearTimeout(timer);
+        timer = setTimeout(function () { toast.classList.remove("srg-show"); }, 12000);
+    }
+
+    closeBtn.addEventListener("click", function () {
+        toast.classList.remove("srg-show");
+        clearTimeout(timer);
+        if (unread.length) set(HIDE_KEY, unread[0].created_at);
+        unread = [];
+    });
+
+    if (window.MutationObserver) {
+        new MutationObserver(render).observe(nav, { attributes: true, attributeFilter: ["class"] });
+    }
+
+    var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+
+    client.from("app_updates")
+        .select("id,title,created_at")
+        .in("website_id", [WEBSITE_ID, "all"])
+        .eq("published", true)
+        .order("created_at", { ascending: false })
+        .limit(10)
+        .then(function (res) {
+            if (res.error || !res.data || !res.data.length) return;
+            var seen = get(SEEN_KEY), hidden = get(HIDE_KEY);
+            unread = res.data.filter(function (u) {
+                var t = new Date(u.created_at);
+                return (!seen || t > new Date(seen)) && (!hidden || t > new Date(hidden));
+            });
+            render();
+        })
+        .catch(function () {});
+})();
+</script>
+
+<script>
+/* Eye icon on password fields: tap to show the password, tap again to hide. */
+(function () {
+    var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-7 0-11-7-11-7a19.8 19.8 0 0 1 5.06-5.94M9.9 4.24A10.9 10.9 0 0 1 12 4c7 0 11 7 11 7a19.7 19.7 0 0 1-3.17 4.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
+
+    ["password", "newPassword", "confirmNewPassword"].forEach(function (id) {
+        var input = document.getElementById(id);
+        if (!input || !input.parentNode) return;
+
+        var wrap = document.createElement("span");
+        wrap.className = "srg-pw-wrap";
+        input.parentNode.insertBefore(wrap, input);
+        wrap.appendChild(input);
+
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "srg-pw-eye";
+        btn.setAttribute("aria-label", "Show password");
+        btn.innerHTML = EYE;
+        wrap.appendChild(btn);
+
+        btn.addEventListener("click", function () {
+            var show = input.type === "password";
+            input.type = show ? "text" : "password";
+            btn.innerHTML = show ? EYE_OFF : EYE;
+            btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            input.focus();
+        });
+    });
 })();
 </script>
 
