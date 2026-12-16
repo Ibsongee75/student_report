@@ -238,6 +238,8 @@ function reportSettingsForFingerprint() {
     /* Nor must the website marking flag or the wording of the grade remarks. */
     delete copy.markingFromWebsite;
     delete copy.gradeRemarks;
+    /* Switching how positions are ranked must not use allowance again. */
+    delete copy.rankBy;
     /* Adding an assessment must not make existing reports count as new; the
        extra scores themselves are part of the student data, so a report whose
        extra marks change is still treated as a new version. */
@@ -2489,6 +2491,41 @@ function initializeElements() {
    ELEMENT EXISTS
    ========================================================= */
 
+/* "Rank positions by" switch, shown just below the report type. */
+function injectRankBySwitch(anchor) {
+
+    if (document.getElementById("rankBySelect")) return;
+
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "margin:8px 0;";
+    wrap.innerHTML =
+        '<label for="rankBySelect" style="font-weight:bold;display:block;margin-bottom:4px;">Rank positions by</label>' +
+        '<select id="rankBySelect" style="padding:8px;max-width:100%;">' +
+        '<option value="average">Average score</option>' +
+        '<option value="total">Overall total</option>' +
+        "</select>" +
+        '<div id="rankByNote" role="status" style="font-size:12px;opacity:.75;margin-top:4px;"></div>';
+
+    anchor.insertAdjacentElement("afterend", wrap);
+
+    const select = wrap.querySelector("#rankBySelect");
+    select.value = isRankByTotal() ? "total" : "average";
+
+    /* Saved settings can arrive after login, so refresh before use. */
+    select.addEventListener("focus", function () {
+        select.value = isRankByTotal() ? "total" : "average";
+    });
+
+    select.addEventListener("change", function () {
+        reportSettings.rankBy = select.value;
+        saveAppData();
+        if (cumulativeModel) cumulativeModel.ranked = rankCumulativeStudents(cumulativeModel.students);
+        wrap.querySelector("#rankByNote").textContent =
+            "Generate the reports or master sheet again to apply the new positions.";
+    });
+
+}
+
 /* Adds the "Report type" choice (End of Term / Mid-Term Assessment) just
    above the student selector, so no change to index.html is needed. */
 function injectReportTypeSelector() {
@@ -2509,6 +2546,8 @@ function injectReportTypeSelector() {
         '<div id="reportTypeNote" style="font-size:12px;opacity:.75;margin-top:4px;"></div>';
 
     studentSelect.insertAdjacentElement("beforebegin", wrap);
+
+    injectRankBySwitch(wrap);
 
     const select = wrap.querySelector("#reportTypeSelect");
     const note = wrap.querySelector("#reportTypeNote");
@@ -12074,18 +12113,7 @@ async function buildCumulativeModel(context) {
 
     });
 
-    /* Position by cumulative average (ties share a position). */
-    const ranked = students.slice().sort(function (a, b) {
-        return (b.cumulativeAverage ?? -1) - (a.cumulativeAverage ?? -1);
-    });
-
-    ranked.forEach(function (student, index) {
-        const previous = ranked[index - 1];
-        student.position =
-            previous && previous.cumulativeAverage === student.cumulativeAverage
-                ? previous.position
-                : index + 1;
-    });
+    const ranked = rankCumulativeStudents(students);
 
     return { context: context, subjects: subjectOrder, students: students, ranked: ranked };
 
@@ -18866,7 +18894,7 @@ function getPublishResultData(student) {
     const positionValue =
         isMidTermReport()
             ? getMidTermClassPosition(student)
-            : student["Position"];
+            : getEndTermPosition(student);
 
     const position =
         String(positionValue ?? "").trim() !== ""
@@ -20041,7 +20069,71 @@ function getStudentSubjectTotal(student, subjectName) {
 
 }
 
-/* Position in the class by mid-term average (equal averages share a position). */
+/* =========================================================
+   POSITION RANKING: AVERAGE OR OVERALL TOTAL
+   ========================================================= */
+
+function isRankByTotal() {
+    return reportSettings.rankBy === "total";
+}
+
+function rankScore(total, count) {
+    const value = isRankByTotal() ? total : (count > 0 ? total / count : 0);
+    return Number(value.toFixed(6));
+}
+
+/* End-of-term position. Average mode keeps the Position already on the
+   student record; total mode works it out from the loaded class. */
+function getEndTermPosition(student) {
+
+    if (!isRankByTotal()) return student["Position"];
+
+    const classKey = normalizeClassKey(student["Class"]);
+    const totalOf = function (record) {
+        return Number(getStudentSubjectTotals(record).overallTotal.toFixed(6));
+    };
+    const mine = totalOf(student);
+    let ahead = 0;
+
+    (students || []).forEach(function (other) {
+        if (other === student) return;
+        if (normalizeClassKey(other["Class"]) !== classKey) return;
+        if (String(other["Student Name"] || "").trim() === "") return;
+        if (totalOf(other) > mine) ahead++;
+    });
+
+    return ahead + 1;
+
+}
+
+/* Sorts by the chosen measure; equal scores share a position. */
+function rankCumulativeStudents(list) {
+
+    const scoreOf = function (student) {
+        if (student.cumulativeAverage === null) return -1;
+        if (!isRankByTotal()) return student.cumulativeAverage;
+        return Number(student.subjectRows.reduce(function (sum, row) {
+            return sum + (row.cumulative || 0);
+        }, 0).toFixed(6));
+    };
+
+    const ranked = list.slice().sort(function (a, b) {
+        return scoreOf(b) - scoreOf(a);
+    });
+
+    ranked.forEach(function (student, index) {
+        const previous = ranked[index - 1];
+        student.position =
+            previous && scoreOf(previous) === scoreOf(student)
+                ? previous.position
+                : index + 1;
+    });
+
+    return ranked;
+
+}
+
+/* Position in the class by mid-term score (equal scores share a position). */
 function getMidTermClassPosition(student) {
 
     const classKey = normalizeClassKey(student["Class"]);
@@ -20061,7 +20153,7 @@ function getMidTermClassPosition(student) {
             count++;
         });
 
-        return count > 0 ? sum / count : 0;
+        return rankScore(sum, count);
 
     };
 
@@ -20305,7 +20397,7 @@ function createReport(student) {
 
     const positionValue = isMidTermReport()
         ? getMidTermClassPosition(student)
-        : student["Position"];
+        : getEndTermPosition(student);
 
 
     const hasPosition =
@@ -21206,21 +21298,23 @@ function getStudentSubjectTotals(student) {
 }
 
 function assignClassPositions(rows) {
-    /* Standard competition ranking: equal averages share a position,
-       and the next distinct average skips ahead accordingly
-       (e.g. 1, 2, 2, 4). Ranked by average (not overall total) so
-       students who offer fewer subjects aren't unfairly penalized. */
+    /* Standard competition ranking (1, 2, 2, 4), by average or overall
+       total according to the "Rank positions by" switch. */
+    const scoreOf = function (row) {
+        return Number((isRankByTotal() ? row.overallTotal : row.average).toFixed(6));
+    };
+
     const sorted = rows.slice().sort(function (a, b) {
-        return b.average - a.average;
+        return scoreOf(b) - scoreOf(a);
     });
 
-    let lastAverage = null;
+    let lastScore = null;
     let lastPosition = 0;
 
     sorted.forEach(function (row, index) {
-        if (lastAverage === null || row.average !== lastAverage) {
+        if (lastScore === null || scoreOf(row) !== lastScore) {
             lastPosition = index + 1;
-            lastAverage = row.average;
+            lastScore = scoreOf(row);
         }
         row.position = lastPosition;
     });
