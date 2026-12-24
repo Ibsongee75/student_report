@@ -8497,6 +8497,7 @@ function saveAcademicContext() {
 function onClassContextChanged() {
     syncStep1bContextSelectors();
     syncStep2ContextSelectors();
+   syncExtraContextSelectors();   // add this
     refreshFormMasterSubjects();
     populateSubjectTemplateSelect();
     updateContextBanners();
@@ -8608,6 +8609,8 @@ function initializeAcademicWorkflow() {
     updateContextBanners();
 
     initializeAttendanceSection();
+
+   initializeExtraContextSelectors();   // add this
 
 }
 
@@ -8815,6 +8818,58 @@ function initializeStep2ContextSelectors() {
 
     syncStep2ContextSelectors();
 
+}
+
+/* Session / Term / Class selectors for Student Photos and Attendance */
+const EXTRA_CONTEXT_PREFIXES = ["photo", "attendance"];
+
+function syncExtraContextSelectors() {
+    EXTRA_CONTEXT_PREFIXES.forEach(function (prefix) {
+        mirrorSelectOptions(academicSessionSelect, document.getElementById(prefix + "SessionSelect"));
+        mirrorSelectOptions(academicTermSelect, document.getElementById(prefix + "TermSelect"));
+        mirrorSelectOptions(classNameInput, document.getElementById(prefix + "ClassSelect"));
+    });
+}
+
+function addContextRow(prefix, anchor) {
+    if (!anchor || document.getElementById(prefix + "ContextRow")) return;
+
+    const row = document.createElement("div");
+    row.id = prefix + "ContextRow";
+    row.style.cssText = "display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px;";
+
+    [
+        ["Session", "Academic Session", academicSessionSelect],
+        ["Term", "Term", academicTermSelect],
+        ["Class", "Class", classNameInput]
+    ].forEach(function (item) {
+        const label = document.createElement("label");
+        label.style.cssText = "display:flex;flex-direction:column;gap:3px;" +
+            "font-weight:600;font-size:13px;flex:1;min-width:0;";
+        label.textContent = item[1];
+
+        const select = document.createElement("select");
+        select.id = prefix + item[0] + "Select";
+        select.style.cssText = "width:100%;min-width:0;padding:8px 6px;";
+        select.addEventListener("change", function () {
+            if (!elementExists(item[2])) return;
+            item[2].value = select.value;
+            onClassContextChanged();
+        });
+
+        label.appendChild(select);
+        row.appendChild(label);
+    });
+
+    anchor.insertAdjacentElement("beforebegin", row);
+}
+
+function initializeExtraContextSelectors() {
+    addContextRow("photo", document.getElementById("studentPhotoManager"));
+    addContextRow("attendance",
+        document.querySelector("#attendanceSection .context-banner") ||
+        document.getElementById("openRollCall"));
+    syncExtraContextSelectors();
 }
 
 /* Remember the last class after Step 0's list has loaded. */
