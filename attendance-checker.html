@@ -38,6 +38,31 @@ function add(tag, text, parent) {
   (parent || out).appendChild(el);
   return el;
 }
+function addWeeks(card, marks, times) {
+  const weeks = new Map();
+  Object.keys(marks).forEach(function (key) {
+    const match = key.match(/^(?:W(\d+)_)?\d+(AM|PM)$/);
+    if (!match) return;
+    const n = Number(match[1] || 1);
+    if (!weeks.has(n)) weeks.set(n, { P: 0, L: 0, A: 0, E: 0, dates: [] });
+    const week = weeks.get(n);
+    week[marks[key]]++;
+    if (times[key] && times[key].d) week.dates.push(times[key].d);
+  });
+  if (!weeks.size) return;
+  const box = add("details", "", card);
+  add("summary", "Weekly record", box);
+  const short = function (d) {
+    return new Date(d + "T12:00:00").toLocaleDateString("en-NG", { day: "numeric", month: "short" });
+  };
+  Array.from(weeks.keys()).sort(function (a, b) { return b - a; }).forEach(function (n) {
+    const w = weeks.get(n);
+    w.dates.sort();
+    const range = w.dates.length ? " (" + short(w.dates[0]) + " to " + short(w.dates[w.dates.length - 1]) + ")" : "";
+    add("p", "Week " + n + range + ": attended " + (w.P + w.L) + " of " + (w.P + w.L + w.A + w.E) +
+      " roll calls. Late " + w.L + ", absent " + w.A + ", excused " + w.E + ".", box);
+  });
+}
 function addDays(card, marks, times) {
   const words = { P: "Present", L: "Late", A: "Absent", E: "Excused" };
   const rows = Object.keys(times)
@@ -74,6 +99,7 @@ document.getElementById("f").addEventListener("submit", async function (e) {
     add("strong", r.class_name + ", " + r.term + ", " + r.session, card);
     const percent = r.days_opened > 0 ? " (" + Math.round(100 * r.days_present / r.days_opened) + "%)" : "";
     add("p", "Present " + r.days_present + " of " + r.days_opened + " days" + percent, card);
+    addWeeks(card, r.marks || {}, r.mark_times || {});
     addDays(card, r.marks || {}, r.mark_times || {});
     add("small", "Last updated " + new Date(r.updated_at).toLocaleDateString("en-NG"), card);
   });
