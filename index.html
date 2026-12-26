@@ -1183,6 +1183,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
 
                 <li class="srg-menu-label">Parents &amp; students</li>
                 <li><a href="result-checker.html" class="srg-menu-public">🔎 <span>Check result<small>Enter your details and result PIN</small></span></a></li>
+                <li><a href="attendance-checker.html" class="srg-menu-public">🗓️ <span>Check attendance<small>Enter student details and attendance PIN</small></span></a></li>
                 <li><a href="announcements.html" class="srg-menu-public">📢 <span>School announcements<small>Search your school to see its notices</small></span></a></li>
                 <li class="srg-menu-note">📝 <strong>Admission:</strong> Contact the school for a link to fill the form for admission.</li>
 
@@ -1295,6 +1296,11 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
             <a class="srg-portal-card" href="result-checker.html">
                 <strong>🔎 Check result</strong>
                 <span>See your child's published result online. No sign-in needed.</span>
+            </a>
+
+            <a class="srg-portal-card" href="attendance-checker.html">
+                <strong>🗓️ Check attendance</strong>
+                <span>See your child's days present with the PIN from the school. No sign-in needed.</span>
             </a>
 
             <a class="srg-portal-card" href="announcements.html">
@@ -2570,6 +2576,17 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
                  PUBLISH RESULTS ONLINE
             ================================= -->
 
+            <section class="card" id="attendancePinSection">
+                <h2>🔑 Parent attendance PINs</h2>
+                <p>Create a PIN for each student whose attendance has been uploaded. Give each parent only their child's PIN.</p>
+                <div class="selection-area">
+                    <label for="attendancePinClass">Class:</label>
+                    <select id="attendancePinClass"><option value="">-- Select class --</option></select>
+                    <button type="button" id="attendancePinButton">Create PINs</button>
+                </div>
+                <p id="attendancePinStatus" aria-live="polite"></p>
+            </section>
+
             <section
                 class="card"
                 id="publishResultsSection"
@@ -2643,6 +2660,10 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
             <button type="button">
                 🔎 Check Result Online
             </button>
+        </a>
+
+        <a href="attendance-checker.html" target="_blank" style="display: inline-block; text-decoration: none;">
+            <button type="button">🗓️ Check Attendance Online</button>
         </a>
 
         <a
@@ -2781,7 +2802,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
 
   <script src="native-app.js?v=2"></script>
   <script src="drive-backup.js?v=2"></script>
-    <script src="script.js?v=42"></script>
+    <script src="script.js?v=43"></script>
   <script src="fees.js?v=3"></script>
     <script src="staff.js?v=1"></script>
   
